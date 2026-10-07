@@ -71,3 +71,11 @@ npm run typecheck
 ```
 
 PCA and the tonal chain run in a Web Worker, with temporal EMA smoothing for live camera stability. Built with React, Vite, Tailwind, and [ml-matrix](https://github.com/mljs/matrix).
+
+## License
+
+AGPL-3.0. Fork it, learn from it, build on it, ship it: that is the whole point.
+
+If you lift the code wholesale, strip the attribution and sell it as your own, the license says you owe your users
+the source. I say I will come for your house. Not metaphorically. I know PCA, I will find the principal component
+of your front door.
