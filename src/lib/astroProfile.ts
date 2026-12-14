@@ -54,7 +54,7 @@ export function paramsToSettings(p: URLSearchParams, base: AstroSettings): Astro
   return hit ? s : null;
 }
 
-// Starting points per target type, tuned on Murtoinen 40 cm frames; adjust from here.
+// Starting points per target type. Only 'Faint comet' has been checked on real data so far; the rest are first guesses.
 export const BUILTIN_PROFILES: Record<string, string> = {
   'Faint comet': 'stretch=asinh&strength=120&target=12&clip=15&black=8&gamma=90&linked=1&tools=bin2,hot,background,neutralize,scnr&contrast=110&sat=20&highlights=15&clarity=12&dehaze=5&nr=70&nralg=median',
   'Bright comet': 'stretch=asinh&strength=40&target=20&clip=28&black=2&gamma=100&linked=1&tools=hot,background,neutralize&sat=100&highlights=30&clarity=10&nr=20&nralg=bilateral',

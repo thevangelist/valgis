@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { wcsFromHeader, pixelToSky, skyToPixel, plateScale, formatRa, formatDec } from '../lib/wcs';
 import { measureSource } from '../lib/photometry';
 
-// Header values from a real Murtoinen (ACP/PinPoint) Neptune frame, 4096², 0.55"/px.
+// Header values from a real ACP/PinPoint Neptune frame, 4096², 0.55"/px.
 const H = {
   CTYPE1: 'RA---TAN', CTYPE2: 'DEC--TAN', CRPIX1: '2048', CRPIX2: '2048',
   CRVAL1: '2.91925935631E+000', CRVAL2: '-2.83864929175E-001',
