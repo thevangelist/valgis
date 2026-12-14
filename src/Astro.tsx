@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo, Fragment } from 'react';
 import { Upload, Download, RotateCcw, Crop, Wand2, Save, X, ZoomIn, ZoomOut, Pencil, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { StudioShell, InfoBar, EmptyState } from '@/components/studio/StudioShell';
 import { StudioHeader } from '@/components/studio/StudioHeader';
 import { Slider } from '@/components/Slider';
@@ -390,7 +391,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
     mark(stf[0].shadow); mark(stf[0].highlight);
   }, [processed, stats, stf]);
 
-  const reset = () => { setPinned(false); setAutoApplied(['reset']); setCrop(null); setMeasure(null); setZoom(1); setKind('mtf'); setAmount(30); setTarget(25); setShadowClip(28); setTools([]); setLinked(true); setLevels(NEUTRAL_LEVELS); resetAdj(['preNormalize', 'postNormalize']); };
+  const reset = () => { profiles.select(null); setPinned(false); setAutoApplied(['reset']); setCrop(null); setMeasure(null); setZoom(1); setKind('mtf'); setAmount(30); setTarget(25); setShadowClip(28); setTools([]); setLinked(true); setLevels(NEUTRAL_LEVELS); resetAdj(['preNormalize', 'postNormalize']); };
 
   const header = (
     <StudioHeader
@@ -404,7 +405,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
           <Button variant="outline" onClick={() => zoom > 1 ? setZoom(1) : zoomOneToOne()} title={zoom > 1 ? 'Fit to view (0)' : 'One image pixel per screen pixel (1). Double-click does the same at the pointer.'} className="tabular-nums min-w-[3.5rem]">{zoom > 1 ? `${zoom.toFixed(1)}×` : 'Fit'}</Button>
           <Button variant="outline" onClick={() => setZoom(zoom * 1.25)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in (+). Wheel zooms at the pointer, drag pans, pinch on touch."><ZoomIn size={14}/></Button>
         </span>}
-        {image && <Button variant="outline" onClick={reset} aria-label="Reset stretch"><RotateCcw size={14}/><span className="hidden lg:inline">Reset</span></Button>}
+        <Button variant="outline" onClick={reset} aria-label="Reset all settings" title="All settings back to defaults and Auto. Your saved profiles are kept."><RotateCcw size={14}/><span className="hidden lg:inline">Reset all</span></Button>
         {image && <Button variant="outline" onClick={saveFits} title="Save the linear result (after crop, bin, tools, LRGB) as float32 FITS with the header kept."><Save size={14}/><span className="hidden lg:inline">FITS</span></Button>}
         <Button variant="primary" onClick={download} disabled={!image}><Download size={14}/><span className="hidden sm:inline">Download</span></Button>
       </>}
@@ -454,31 +455,37 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
             {Object.entries(profiles.store).map(([k, q]) => {
               const active = profiles.active === k, changed = active && q !== currentQuery;
               return (
-                <li key={k} className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] ${active ? 'bg-muted' : ''}`}>
+                <li key={k} className="flex items-center gap-1">
                   {renaming?.from === k ? (
-                    <input autoFocus value={renaming.to} onChange={e => setRenaming({ from: k, to: e.target.value })}
+                    <Input autoFocus value={renaming.to} onChange={e => setRenaming({ from: k, to: e.target.value })}
                       maxLength={MAX_NAME} onKeyDown={e => { if (e.key === 'Enter') renameProfile(); if (e.key === 'Escape') setRenaming(null); }} onBlur={renameProfile}
-                      className="h-6 min-w-0 flex-1 rounded border border-border bg-transparent px-1.5" aria-label={`New name for ${k}`}/>
+                      className="flex-1" aria-label={`New name for ${k}`}/>
                   ) : (
-                    <button className="min-w-0 flex-1 truncate text-left hover:text-foreground" title="Apply" onClick={() => useProfile(k, q)}>
-                      {k}{changed && <span className="text-muted-foreground"> · changed</span>}
-                    </button>
+                    <Button variant="ghost" size="sm" active={active} className="min-w-0 flex-1 justify-start" title="Apply" onClick={() => useProfile(k, q)}>
+                      <span className="truncate">{k}</span>{changed && <span className="text-muted-foreground">· changed</span>}
+                    </Button>
                   )}
-                  {changed && <button className="text-primary underline" title="Overwrite with the current settings" onClick={() => profiles.update(k, currentQuery)}>Update</button>}
-                  <button className="text-muted-foreground hover:text-foreground" aria-label={`Rename ${k}`} title="Rename" onClick={() => setRenaming({ from: k, to: k })}><Pencil size={11}/></button>
-                  <button className="text-muted-foreground hover:text-destructive" aria-label={`Delete ${k}`} title="Delete" onClick={() => deleteProfile(k)}><X size={12}/></button>
+                  {changed && <Button variant="outline" size="sm" title="Overwrite with the current settings" onClick={() => profiles.update(k, currentQuery)}>Update</Button>}
+                  <Button variant="ghost" size="icon-sm" aria-label={`Rename ${k}`} title="Rename" onClick={() => setRenaming({ from: k, to: k })}><Pencil size={12}/></Button>
+                  <Button variant="ghost" size="icon-sm" className="hover:text-destructive" aria-label={`Delete ${k}`} title="Delete" onClick={() => deleteProfile(k)}><X size={12}/></Button>
                 </li>
               );
             })}
           </ul>
           <div className="flex gap-1">
-            <input value={profileName} maxLength={MAX_NAME} onChange={e => setProfileName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveProfile(); }}
+            <Input value={profileName} maxLength={MAX_NAME} onChange={e => setProfileName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveProfile(); }}
               disabled={profileCount >= MAX_PROFILES}
               placeholder={profileCount >= MAX_PROFILES ? `Limit ${MAX_PROFILES}: delete one first` : 'New profile name'}
-              className="h-7 min-w-0 flex-1 rounded border border-border bg-transparent px-2 text-[11px]" aria-label="New profile name"/>
+              className="flex-1" aria-label="New profile name"/>
             <Button variant="outline" size="sm" onClick={saveProfile} disabled={!profileName.trim() || profileName.trim() in profiles.store}
               title={profileName.trim() in profiles.store ? 'Name in use' : 'Save the current settings as a new profile'}><Check size={12}/>Save</Button>
           </div>
+          {profileCount > 0 && (
+            <Button variant="ghost" size="sm" className="w-full hover:text-destructive"
+              onClick={() => { if (window.confirm(`Delete all ${profileCount} profiles from this browser? This cannot be undone.`)) profiles.clear(); }}>
+              Delete all my profiles
+            </Button>
+          )}
           {profiles.error && <p role="alert" className="text-[10px] text-destructive">{profiles.error}</p>}
           <button className="text-[10px] text-primary underline" onClick={() => navigator.clipboard.writeText(window.location.href)}
             title="The address bar always holds the current settings">Copy link to these settings</button>
