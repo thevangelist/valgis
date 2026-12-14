@@ -28,5 +28,6 @@ export function useAstroProfiles() {
     update: (name: string, query: string) => commit(updateProfile(store, name, query)),
     rename: (from: string, to: string) => { const r = renameProfile(store, from, to); return commit(r, r.ok && active === from ? r.name : undefined); },
     remove: (name: string) => commit(deleteProfile(store, name), active === name ? null : undefined),
+    clear: () => commit({ ok: true, store: {} }, null),
   };
 }
