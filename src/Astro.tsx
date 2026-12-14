@@ -7,6 +7,7 @@ import { Slider } from '@/components/Slider';
 import { useWorkerClient } from './hooks/useWorkerClient';
 import { isSuperseded } from './lib/workerClient';
 import { useAdjustments, adjustmentsToOptions } from './hooks/useAdjustments';
+import type { Adjustments } from './hooks/useAdjustments';
 import { TonePanel, EnhancementPanel, DetailPanel } from '@/components/panels/AdjustmentPanels';
 import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { ChipGroup } from '@/components/ChipGroup';
@@ -31,6 +32,12 @@ import type { StretchKind, StfParams } from './lib/stretch';
 
 import { settingsToParams, paramsToSettings, BUILTIN_PROFILES, MAX_PROFILES, loadProfiles, saveProfiles } from './lib/astroProfile';
 import type { AstroSettings, LinearTool } from './lib/astroProfile';
+
+const profileAdj = (a: Adjustments): Partial<Adjustments> => ({
+  brightness: a.brightness, contrast: a.contrast, saturation: a.saturation, shadowRecovery: a.shadowRecovery,
+  highlightRecovery: a.highlightRecovery, clarity: a.clarity, dehaze: a.dehaze, noiseReduction: a.noiseReduction,
+  noiseAlgorithm: a.noiseAlgorithm, sharpening: a.sharpening,
+});
 
 interface FloatImage { width: number; height: number; channels: Float32Array[]; name: string; header?: Record<string, string>; }
 interface Rect { x: number; y: number; w: number; h: number; }
@@ -110,12 +117,11 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
   const [profileName, setProfileName] = useState('');
   const settings: AstroSettings = useMemo(() => ({
     kind, amount, target, shadowClip, linked, tools, levels,
-    adj: { brightness: adj.brightness, contrast: adj.contrast, saturation: adj.saturation, shadowRecovery: adj.shadowRecovery,
-      highlightRecovery: adj.highlightRecovery, clarity: adj.clarity, dehaze: adj.dehaze, noiseReduction: adj.noiseReduction,
-      noiseAlgorithm: adj.noiseAlgorithm, sharpening: adj.sharpening },
+    adj: profileAdj(adj),
   }), [kind, amount, target, shadowClip, linked, tools, levels, adj]);
   const applySettings = (query: string) => {
-    const s = paramsToSettings(new URLSearchParams(query), settings);
+    // Over defaults, not the current state, so a profile or link looks the same whatever was set before.
+    const s = paramsToSettings(new URLSearchParams(query), { kind: 'mtf', amount: 30, target: 25, shadowClip: 28, linked: true, tools: [], levels: NEUTRAL_LEVELS, adj: profileAdj(adjDefaults) });
     if (!s) return;
     setKind(s.kind); setAmount(s.amount); setTarget(s.target); setShadowClip(s.shadowClip); setLinked(s.linked);
     setTools(s.tools); setLevels(s.levels); patchAdj(s.adj); setPinned(true);
