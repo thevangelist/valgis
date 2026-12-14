@@ -14,10 +14,11 @@ export function CollapsiblePanel({
 }) {
   const storageKey = `valgis.panel.${id}`;
   const [open, setOpen] = useState(() => {
-    const stored = localStorage.getItem(storageKey);
+    let stored: string | null = null;
+    try { stored = localStorage.getItem(storageKey); } catch { /* storage blocked: use the default */ }
     return stored === null ? defaultOpen : stored === '1';
   });
-  useEffect(() => { localStorage.setItem(storageKey, open ? '1' : '0'); }, [storageKey, open]);
+  useEffect(() => { try { localStorage.setItem(storageKey, open ? '1' : '0'); } catch { /* storage blocked */ } }, [storageKey, open]);
 
   return (
     <div className="bg-card rounded-lg border border-border overflow-hidden">

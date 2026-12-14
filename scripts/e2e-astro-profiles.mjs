@@ -82,5 +82,9 @@ check('browser forward leaves Astro', !(await text()).includes('PROFILES'));
 await nav('http://localhost:3000/#astro');
 check('Copy link in header', await ev(`!!${btn('Copy link')}`));
 check('Copy link not in profiles panel', !(await text()).includes('Copy link to these settings'));
+await nav('http://localhost:3000/#astro'); await nav('http://localhost:3000/' + (await ev('location.search')) + '#astro');
+{ const { root } = await send('DOM.getDocument'); const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file]' });
+  await send('DOM.setFileInputFiles', { nodeId, files: [FITS] }); await wait(4000); }
+check('reload with app-written URL does not block Auto', !(await text()).includes('Auto was skipped'));
 check('no console errors', errs.length === 0); if (errs.length) console.log(errs);
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); ws.close(); process.exit(fails ? 1 : 0);
