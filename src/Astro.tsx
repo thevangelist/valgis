@@ -126,6 +126,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
     const url = `${window.location.pathname}?${settingsToParams(settings)}${window.location.hash}`;
     window.history.replaceState(null, '', url);
   }, [settings]);
+  useEffect(() => () => window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`), []);
   const saveProfile = () => {
     const name = profileName.trim();
     if (!name || (!(name in profiles) && Object.keys(profiles).length >= MAX_PROFILES)) return;
