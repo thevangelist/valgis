@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   settingsToParams, paramsToSettings, createProfile, updateProfile, renameProfile, deleteProfile, parseProfiles,
-  MAX_PROFILES, MAX_NAME,
+  MAX_PROFILES, MAX_NAME, DEFAULT_SETTINGS, isDefault, normalizeQuery, withSettings, hasProfile,
 } from '../lib/astroProfile';
 import type { AstroSettings, ProfileStore } from '../lib/astroProfile';
 
@@ -29,6 +29,45 @@ describe('settings in the URL', () => {
     const copy = structuredClone(base);
     paramsToSettings(new URLSearchParams('black=8&tools=hot&sat=0'), base);
     expect(base).toEqual(copy);
+  });
+});
+
+describe('review fixes', () => {
+  it('carries the sharpen method', () => {
+    const s = { ...base, adj: { sharpening: 50, sharpenAlgorithm: 'laplacian' as const } };
+    expect(paramsToSettings(settingsToParams(s), base)?.adj.sharpenAlgorithm).toBe('laplacian');
+    expect(paramsToSettings(new URLSearchParams('shalg=bogus'), base)).toBeNull();
+  });
+  it('clamps hand-typed values to the slider ranges and rounds them', () => {
+    const s = paramsToSettings(new URLSearchParams('white=-200&gamma=-1&target=100&ev=1.5&sat=999&nr=-5'), base)!;
+    expect([s.levels.white, s.levels.gamma, s.target, s.levels.exposure, s.adj.saturation, s.adj.noiseReduction]).toEqual([-0.9, 0.2, 60, 0.2, 200, 0]);
+    expect(paramsToSettings(settingsToParams(s), base)).toEqual(s);
+  });
+  it('treats blank values as absent', () => {
+    expect(paramsToSettings(new URLSearchParams('strength=%20'), base)).toBeNull();
+  });
+  it('knows the defaults, so a reload of the app-written URL does not pin', () => {
+    expect(isDefault(DEFAULT_SETTINGS)).toBe(true);
+    expect(isDefault(paramsToSettings(settingsToParams(DEFAULT_SETTINGS))!)).toBe(true);
+    expect(isDefault({ ...DEFAULT_SETTINGS, amount: 31 })).toBe(false);
+  });
+  it('normalizes partial and full queries to the same string', () => {
+    expect(normalizeQuery('stretch=log')).toBe(normalizeQuery(settingsToParams({ ...DEFAULT_SETTINGS, kind: 'log' }).toString()));
+  });
+  it('keeps foreign URL parameters', () => {
+    const out = withSettings('?utm_source=x&strength=5', { ...DEFAULT_SETTINGS, amount: 99 });
+    const p = new URLSearchParams(out);
+    expect([p.get('utm_source'), p.get('strength')]).toEqual(['x', '99']);
+    expect(withSettings(out, null)).toBe('?utm_source=x');
+    expect(withSettings('?strength=5', null)).toBe('');
+  });
+  it('accepts names that exist on Object.prototype', () => {
+    for (const n of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const r = createProfile({}, n, 'q');
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(hasProfile(r.store, n)).toBe(true);
+    }
+    expect(updateProfile({}, 'toString', 'q')).toEqual({ ok: false, error: 'missing' });
   });
 });
 

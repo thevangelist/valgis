@@ -8,7 +8,6 @@ import { Slider } from '@/components/Slider';
 import { useWorkerClient } from './hooks/useWorkerClient';
 import { isSuperseded } from './lib/workerClient';
 import { useAdjustments, adjustmentsToOptions } from './hooks/useAdjustments';
-import type { Adjustments } from './hooks/useAdjustments';
 import { TonePanel, EnhancementPanel, DetailPanel } from '@/components/panels/AdjustmentPanels';
 import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { ChipGroup } from '@/components/ChipGroup';
@@ -31,15 +30,9 @@ import type { Measurement } from './lib/photometry';
 import { binN, removeRowNoise, fixBadColumns, removeHotPixels, subtractBackground, neutralizeBackground, scnr } from './lib/astroTools';
 import type { StretchKind, StfParams } from './lib/stretch';
 
-import { settingsToParams, paramsToSettings, MAX_PROFILES, MAX_NAME } from './lib/astroProfile';
+import { settingsToParams, paramsToSettings, MAX_PROFILES, MAX_NAME, DEFAULT_SETTINGS, profileAdj, isDefault, normalizeQuery, withSettings, hasProfile } from './lib/astroProfile';
 import { useAstroProfiles } from './hooks/useAstroProfiles';
 import type { AstroSettings, LinearTool } from './lib/astroProfile';
-
-const profileAdj = (a: Adjustments): Partial<Adjustments> => ({
-  brightness: a.brightness, contrast: a.contrast, saturation: a.saturation, shadowRecovery: a.shadowRecovery,
-  highlightRecovery: a.highlightRecovery, clarity: a.clarity, dehaze: a.dehaze, noiseReduction: a.noiseReduction,
-  noiseAlgorithm: a.noiseAlgorithm, sharpening: a.sharpening,
-});
 
 interface FloatImage { width: number; height: number; channels: Float32Array[]; name: string; header?: Record<string, string>; }
 interface Rect { x: number; y: number; w: number; h: number; }
@@ -123,26 +116,29 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
   }), [kind, amount, target, shadowClip, linked, tools, levels, adj]);
   const applySettings = (query: string) => {
     // Over defaults, not the current state, so a link looks the same whatever was set before.
-    const s = paramsToSettings(new URLSearchParams(query), { kind: 'mtf', amount: 30, target: 25, shadowClip: 28, linked: true, tools: [], levels: NEUTRAL_LEVELS, adj: profileAdj(adjDefaults) });
+    const s = paramsToSettings(new URLSearchParams(query));
     if (!s) return;
     setKind(s.kind); setAmount(s.amount); setTarget(s.target); setShadowClip(s.shadowClip); setLinked(s.linked);
-    setTools(s.tools); setLevels(s.levels); patchAdj(s.adj); setPinned(true);
+    // Defaults are not a choice: the app writes them into the URL itself, so a reload must not block Auto.
+    setTools(s.tools); setLevels(s.levels); patchAdj(s.adj); setPinned(!isDefault(s));
   };
   const [initialQuery] = useState(() => window.location.search);
   useEffect(() => { if (initialQuery) applySettings(initialQuery); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const url = `${window.location.pathname}?${settingsToParams(settings)}${window.location.hash}`;
+    const url = `${window.location.pathname}${withSettings(window.location.search, settings)}${window.location.hash}`;
     window.history.replaceState(null, '', url);
   }, [settings]);
-  useEffect(() => () => window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`), []);
+  useEffect(() => () => window.history.replaceState(null, '', `${window.location.pathname}${withSettings(window.location.search, null)}${window.location.hash}`), []);
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const currentQuery = settingsToParams(settings).toString();
   const profileCount = Object.keys(profiles.store).length;
   const saveProfile = () => { if (profiles.create(profileName, currentQuery)) setProfileName(''); };
   const renameProfile = () => { if (renaming && profiles.rename(renaming.from, renaming.to)) setRenaming(null); };
   const deleteProfile = (name: string) => { if (window.confirm(`Delete profile "${name}"?`)) profiles.remove(name); };
-  const [copied, setCopied] = useState(false);
-  const copyLink = () => navigator.clipboard.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {});
+  const [copied, setCopied] = useState('');
+  const flash = (msg: string) => { setCopied(msg); setTimeout(() => setCopied(''), 2000); };
+  // The clipboard API exists only in secure contexts (https, localhost).
+  const copyLink = () => navigator.clipboard?.writeText(window.location.href).then(() => flash('Copied'), () => flash('Copy failed')) ?? flash('Copy from the address bar');
   const useProfile = (name: string, query: string) => { applySettings(query); profiles.select(name); };
   const client = useWorkerClient();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -408,9 +404,10 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
           <Button variant="outline" onClick={() => zoom > 1 ? setZoom(1) : zoomOneToOne()} title={zoom > 1 ? 'Fit to view (0)' : 'One image pixel per screen pixel (1). Double-click does the same at the pointer.'} className="tabular-nums min-w-[3.5rem]">{zoom > 1 ? `${zoom.toFixed(1)}×` : 'Fit'}</Button>
           <Button variant="outline" onClick={() => setZoom(zoom * 1.25)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in (+). Wheel zooms at the pointer, drag pans, pinch on touch."><ZoomIn size={14}/></Button>
         </span>}
-        {image && <Button variant="outline" onClick={reset} aria-label="Reset all settings" title="All settings back to defaults and Auto. Your saved profiles are kept."><RotateCcw size={14}/><span className="hidden lg:inline">Reset all</span></Button>}
+        {image && <Button variant="outline" onClick={reset} aria-label="Reset all settings" title="All settings back to their defaults. Your saved profiles are kept."><RotateCcw size={14}/><span className="hidden lg:inline">Reset all</span></Button>}
         {image && <Button variant="outline" onClick={saveFits} title="Save the linear result (after crop, bin, tools, LRGB) as float32 FITS with the header kept."><Save size={14}/><span className="hidden lg:inline">FITS</span></Button>}
-        <Button variant="outline" className="hidden md:inline-flex" onClick={copyLink} title="Copy a link that reopens these settings. The file itself is not included."><Link2 size={14}/><span className="hidden lg:inline">{copied ? 'Copied' : 'Copy link'}</span></Button>
+        <Button variant="outline" className="hidden md:inline-flex" onClick={copyLink} aria-label="Copy link to these settings" title="Copy a link that reopens these settings. The file itself is not included."><Link2 size={14}/><span className="hidden lg:inline">Copy link</span></Button>
+        <span role="status" aria-live="polite" className="text-xs text-muted-foreground">{copied}</span>
         <Button variant="primary" onClick={download} disabled={!image}><Download size={14}/><span className="hidden sm:inline">Download</span></Button>
       </>}
     />
@@ -458,7 +455,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
           {profileCount === 0 && <p className="text-[10px] text-muted-foreground">None yet. Saved in this browser only.</p>}
           <ul className="space-y-1">
             {Object.entries(profiles.store).map(([k, q]) => {
-              const active = profiles.active === k, changed = active && q !== currentQuery;
+              const active = profiles.active === k, changed = active && normalizeQuery(q) !== currentQuery;
               return (
                 <li key={k} className="flex items-center gap-1">
                   {renaming?.from === k ? (
@@ -482,8 +479,8 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
               disabled={profileCount >= MAX_PROFILES}
               placeholder={profileCount >= MAX_PROFILES ? `Limit ${MAX_PROFILES}: delete one first` : 'New profile name'}
               className="flex-1" aria-label="New profile name"/>
-            <Button variant="outline" size="sm" onClick={saveProfile} disabled={!profileName.trim() || profileName.trim() in profiles.store}
-              title={profileName.trim() in profiles.store ? 'Name in use' : 'Save the current settings as a new profile'}><Check size={12}/>Save</Button>
+            <Button variant="outline" size="sm" onClick={saveProfile} disabled={!profileName.trim() || hasProfile(profiles.store, profileName.trim())}
+              title={hasProfile(profiles.store, profileName.trim()) ? 'Name in use' : 'Save the current settings as a new profile'}><Check size={12}/>Save</Button>
           </div>
           {profileCount > 0 && (
             <Button variant="ghost" size="sm" className="w-full hover:text-destructive"
@@ -514,7 +511,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
       </CollapsiblePanel>
 
       <CollapsiblePanel id="astro-stretch" title="Stretch"
-        dirty={kind !== 'mtf' || amount !== 30 || target !== 25 || shadowClip !== 28 || !linked || levels !== NEUTRAL_LEVELS}
+        dirty={kind !== 'mtf' || amount !== 30 || target !== 25 || shadowClip !== 28 || !linked || settingsToParams({ ...DEFAULT_SETTINGS, levels }).toString() !== settingsToParams(DEFAULT_SETTINGS).toString()}
         onReset={() => { setKind('mtf'); setAmount(30); setTarget(25); setShadowClip(28); setLinked(true); setLevels(NEUTRAL_LEVELS); }}>
         <div className="space-y-2.5">
           <ChipGroup chips={KINDS.map(k => ({ key: k.key, label: k.label, title: k.desc }))} value={kind} onChange={setKind} />
