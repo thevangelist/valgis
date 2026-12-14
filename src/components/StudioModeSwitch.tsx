@@ -1,11 +1,10 @@
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 
 export type StudioMode = 'rockart' | 'astro';
 
-const MODES: { key: StudioMode; label: string; beta?: boolean }[] = [
+const MODES: { key: StudioMode; label: string }[] = [
   { key: 'rockart', label: 'Rock art' },
-  { key: 'astro',   label: 'Astro', beta: true },
+  { key: 'astro',   label: 'Astro' },
 ];
 
 export function StudioModeSwitch({ mode, onChange }: { mode: StudioMode; onChange: (m: StudioMode) => void }) {
@@ -14,7 +13,6 @@ export function StudioModeSwitch({ mode, onChange }: { mode: StudioMode; onChang
       {MODES.map(m => (
         <Button key={m.key} variant="ghost" size="sm" active={mode === m.key} aria-pressed={mode === m.key} onClick={() => onChange(m.key)}>
           {m.label}
-          {m.beta && <Badge variant="primary">Beta</Badge>}
         </Button>
       ))}
     </div>
