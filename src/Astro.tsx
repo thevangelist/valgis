@@ -29,7 +29,8 @@ import type { Measurement } from './lib/photometry';
 import { binN, removeRowNoise, fixBadColumns, removeHotPixels, subtractBackground, neutralizeBackground, scnr } from './lib/astroTools';
 import type { StretchKind, StfParams } from './lib/stretch';
 
-type LinearTool = 'bin2' | 'bin4' | 'rows' | 'columns' | 'hot' | 'background' | 'neutralize' | 'scnr';
+import { settingsToParams, paramsToSettings, BUILTIN_PROFILES, MAX_PROFILES, loadProfiles, saveProfiles } from './lib/astroProfile';
+import type { AstroSettings, LinearTool } from './lib/astroProfile';
 
 interface FloatImage { width: number; height: number; channels: Float32Array[]; name: string; header?: Record<string, string>; }
 interface Rect { x: number; y: number; w: number; h: number; }
@@ -102,7 +103,38 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
   const [measure, setMeasure] = useState<Measurement | null>(null);
   const [autoApplied, setAutoApplied] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
-  const { adj, set: setAdj, reset: resetAdj, resetGroup, defaults: adjDefaults } = useAdjustments({ preNormalize: 0, postNormalize: 0 });
+  const { adj, set: setAdj, patch: patchAdj, reset: resetAdj, resetGroup, defaults: adjDefaults } = useAdjustments({ preNormalize: 0, postNormalize: 0 });
+  // A profile or URL settings pin the look, so Auto does not overwrite it when a new file loads.
+  const [pinned, setPinned] = useState(false);
+  const [profiles, setProfiles] = useState<Record<string, string>>(loadProfiles);
+  const [profileName, setProfileName] = useState('');
+  const settings: AstroSettings = useMemo(() => ({
+    kind, amount, target, shadowClip, linked, tools, levels,
+    adj: { brightness: adj.brightness, contrast: adj.contrast, saturation: adj.saturation, shadowRecovery: adj.shadowRecovery,
+      highlightRecovery: adj.highlightRecovery, clarity: adj.clarity, dehaze: adj.dehaze, noiseReduction: adj.noiseReduction,
+      noiseAlgorithm: adj.noiseAlgorithm, sharpening: adj.sharpening },
+  }), [kind, amount, target, shadowClip, linked, tools, levels, adj]);
+  const applySettings = (query: string) => {
+    const s = paramsToSettings(new URLSearchParams(query), settings);
+    if (!s) return;
+    setKind(s.kind); setAmount(s.amount); setTarget(s.target); setShadowClip(s.shadowClip); setLinked(s.linked);
+    setTools(s.tools); setLevels(s.levels); patchAdj(s.adj); setPinned(true);
+  };
+  const [initialQuery] = useState(() => window.location.search);
+  useEffect(() => { if (initialQuery) applySettings(initialQuery); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const url = `${window.location.pathname}?${settingsToParams(settings)}${window.location.hash}`;
+    window.history.replaceState(null, '', url);
+  }, [settings]);
+  const saveProfile = () => {
+    const name = profileName.trim();
+    if (!name || (!(name in profiles) && Object.keys(profiles).length >= MAX_PROFILES)) return;
+    const next = { ...profiles, [name]: settingsToParams(settings).toString() };
+    setProfiles(next); saveProfiles(next); setProfileName('');
+  };
+  const deleteProfile = (name: string) => {
+    const next = { ...profiles }; delete next[name]; setProfiles(next); saveProfiles(next);
+  };
   const client = useWorkerClient();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -302,7 +334,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
     Object.assign(o.style, { display: 'block', left: `${n.x * sx}px`, top: `${n.y * sy}px`, width: `${n.w * sx}px`, height: `${n.h * sy}px` });
   };
 
-  useEffect(() => { if (image && autoApplied.length === 0 && advice.some(a => a.apply)) applyAuto(); }, [image]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (image && !pinned && autoApplied.length === 0 && advice.some(a => a.apply)) applyAuto(); }, [image]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = async (file: File) => {
     setBusy('Loading…');
@@ -352,7 +384,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
     mark(stf[0].shadow); mark(stf[0].highlight);
   }, [processed, stats, stf]);
 
-  const reset = () => { setAutoApplied(['reset']); setCrop(null); setMeasure(null); setZoom(1); setKind('mtf'); setAmount(30); setTarget(25); setShadowClip(28); setTools([]); setLinked(true); setLevels(NEUTRAL_LEVELS); resetAdj(['preNormalize', 'postNormalize']); };
+  const reset = () => { setPinned(false); setAutoApplied(['reset']); setCrop(null); setMeasure(null); setZoom(1); setKind('mtf'); setAmount(30); setTarget(25); setShadowClip(28); setTools([]); setLinked(true); setLevels(NEUTRAL_LEVELS); resetAdj(['preNormalize', 'postNormalize']); };
 
   const header = (
     <StudioHeader
@@ -407,6 +439,30 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
           </ul>
         </CollapsiblePanel>
       )}
+
+      <CollapsiblePanel id="astro-profiles" title="Profiles">
+        <div className="space-y-2">
+          <ChipGroup<string> chips={[...Object.keys(BUILTIN_PROFILES), ...Object.keys(profiles)].map(k => ({ key: k, label: k, title: 'Apply this profile' }))}
+            value={'' as string} onChange={k => applySettings(profiles[k] ?? BUILTIN_PROFILES[k])} className="flex flex-wrap gap-1"/>
+          {Object.keys(profiles).length > 0 && (
+            <div className="flex flex-wrap gap-1 text-[10px] text-muted-foreground">
+              {Object.keys(profiles).map(k => (
+                <button key={k} className="hover:text-foreground" aria-label={`Delete profile ${k}`} title={`Delete ${k}`} onClick={() => deleteProfile(k)}>
+                  <X size={10} className="inline"/> {k}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex gap-1">
+            <input value={profileName} onChange={e => setProfileName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveProfile(); }}
+              placeholder={Object.keys(profiles).length >= MAX_PROFILES ? `Limit ${MAX_PROFILES}: delete one first` : 'Save current as…'}
+              className="h-7 min-w-0 flex-1 rounded border border-border bg-transparent px-2 text-[11px]" aria-label="Profile name"/>
+            <Button variant="outline" size="sm" onClick={saveProfile} disabled={!profileName.trim()}>Save</Button>
+          </div>
+          <button className="text-[10px] text-primary underline" onClick={() => navigator.clipboard.writeText(window.location.href)}
+            title="The address bar always holds the current settings">Copy link to these settings</button>
+        </div>
+      </CollapsiblePanel>
 
       <CollapsiblePanel id="astro-linear" title="Linear" dirty={tools.length > 0} onReset={() => setTools([])}>
         <ChipGroup<LinearTool> multiple
