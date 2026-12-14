@@ -18,7 +18,7 @@ A desktop editor with two modes.
 
 **Astro (beta).** Load a FITS frame (.fits .fit .fts .fz, mono or a 3-plane RGB cube), a 16-bit TIFF or a RAW at full precision, or drop separate L, R, V/G and B frames to combine them. Auto-STF, asinh, and log stretches on linear data, linked or per channel. Hot pixels, bad columns, row noise, background extraction, background neutralization, 2×2 and 4×4 binning, SCNR. Then the same tone and detail tools as Rock art, for a single underexposed frame as much as a stack.
 
-**Profiles and links.** The address bar always holds the current Astro settings, so a link reopens the same look: `?stretch=asinh&strength=120&target=12&tools=bin2,hot,background&sat=20#astro`. The Profiles panel has six starting points by target type (faint and bright comet, galaxy or nebula, narrowband mono, star field, single short frame) and up to 12 profiles of your own: save, apply, update after a change, rename, delete. Your own profiles live in this browser's localStorage only and never leave it.
+**Profiles and links.** The address bar always holds the current Astro settings, so a link reopens the same look: `?stretch=asinh&strength=120&target=12&tools=bin2,hot,background&sat=20#astro`. The Profiles panel keeps up to 12 profiles of your own: save, apply, update after a change, rename, delete. Your own profiles live in this browser's localStorage only and never leave it.
 
 ![Valgis desktop UI](brand/github-desktop-ui.png)
 

@@ -54,19 +54,59 @@ export function paramsToSettings(p: URLSearchParams, base: AstroSettings): Astro
   return hit ? s : null;
 }
 
-// Starting points per target type. Only 'Faint comet' has been checked on real data so far; the rest are first guesses.
-export const BUILTIN_PROFILES: Record<string, string> = {
-  'Faint comet': 'stretch=asinh&strength=120&target=12&clip=15&black=8&gamma=90&linked=1&tools=bin2,hot,background,neutralize,scnr&contrast=110&sat=20&highlights=15&clarity=12&dehaze=5&nr=70&nralg=median',
-  'Bright comet': 'stretch=asinh&strength=40&target=20&clip=28&black=2&gamma=100&linked=1&tools=hot,background,neutralize&sat=100&highlights=30&clarity=10&nr=20&nralg=bilateral',
-  'Galaxy or nebula': 'stretch=mtf&target=25&clip=28&linked=1&tools=hot,background,neutralize,scnr&sat=120&clarity=15&nr=30&nralg=bilateral',
-  'Narrowband mono': 'stretch=log&strength=60&target=20&clip=20&linked=1&tools=hot,rows,background&contrast=115&nr=40&nralg=median',
-  'Star field': 'stretch=asinh&strength=20&target=15&clip=30&linked=1&tools=hot,background,neutralize&sat=130&highlights=20&nr=15&nralg=bilateral',
-  'Single short frame': 'stretch=mtf&target=40&clip=15&linked=1&tools=bin2,hot,columns,rows,background&nr=50&nralg=median',
-};
 export const MAX_PROFILES = 12;
+export const MAX_NAME = 40;
+
+// Name → settings query. Insertion order is the display order.
+export type ProfileStore = Record<string, string>;
+export type ProfileError = 'empty' | 'too long' | 'exists' | 'limit' | 'missing';
+export type ProfileResult = { ok: true; store: ProfileStore; name?: string } | { ok: false; error: ProfileError };
+
+const checkName = (store: ProfileStore, raw: string): ProfileError | string => {
+  const name = raw.trim();
+  if (!name) return 'empty';
+  if (name.length > MAX_NAME) return 'too long';
+  if (name in store) return 'exists';
+  return name;
+};
+const isError = (v: string): v is ProfileError => ['empty', 'too long', 'exists', 'limit', 'missing'].includes(v);
+
+export function createProfile(store: ProfileStore, rawName: string, query: string): ProfileResult {
+  if (Object.keys(store).length >= MAX_PROFILES) return { ok: false, error: 'limit' };
+  const name = checkName(store, rawName);
+  return isError(name) ? { ok: false, error: name } : { ok: true, store: { ...store, [name]: query }, name };
+}
+
+export function updateProfile(store: ProfileStore, name: string, query: string): ProfileResult {
+  return name in store ? { ok: true, store: { ...store, [name]: query }, name } : { ok: false, error: 'missing' };
+}
+
+export function renameProfile(store: ProfileStore, from: string, rawTo: string): ProfileResult {
+  if (!(from in store)) return { ok: false, error: 'missing' };
+  if (rawTo.trim() === from) return { ok: true, store, name: from };
+  const to = checkName(store, rawTo);
+  if (isError(to)) return { ok: false, error: to };
+  return { ok: true, store: Object.fromEntries(Object.entries(store).map(([k, v]) => [k === from ? to : k, v])), name: to };
+}
+
+export function deleteProfile(store: ProfileStore, name: string): ProfileResult {
+  if (!(name in store)) return { ok: false, error: 'missing' };
+  const next = { ...store }; delete next[name];
+  return { ok: true, store: next };
+}
+
+// Hand-edited or older storage: keep only string entries with valid names, at most MAX_PROFILES.
+export function parseProfiles(json: string | null): ProfileStore {
+  try {
+    const raw: unknown = JSON.parse(json ?? '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const ok = Object.entries(raw).filter(([k, v]) => typeof v === 'string' && k.trim() && k.length <= MAX_NAME);
+    return Object.fromEntries(ok.slice(0, MAX_PROFILES)) as ProfileStore;
+  } catch { return {}; }
+}
 
 const KEY = 'valgis-astro-profiles';
-export function loadProfiles(): Record<string, string> {
-  try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+export const loadProfiles = (): ProfileStore => parseProfiles(localStorage.getItem(KEY));
+export function saveProfiles(p: ProfileStore): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify(p)); return true; } catch { return false; }
 }
-export function saveProfiles(p: Record<string, string>): void { localStorage.setItem(KEY, JSON.stringify(p)); }
