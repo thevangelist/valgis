@@ -1,4 +1,4 @@
-// Run with the dev server on :3000 and Chrome started with --remote-debugging-port=9333 and a throwaway --user-data-dir.
+// Run with the dev server on :3000, Chrome started with --remote-debugging-port=9333 and a throwaway --user-data-dir, and FITS=<path to any FITS file>.
 const tabs = await (await fetch('http://127.0.0.1:9333/json')).json();
 const ws = new WebSocket(tabs.find(t => t.type === 'page').webSocketDebuggerUrl);
 let id = 0; const pend = {}; const errs = [];
@@ -58,7 +58,13 @@ await ev(`localStorage.setItem('valgis-astro-profiles','{broken')`); await nav('
 check('corrupt storage does not crash', (await text()).includes('None yet'));
 await nav('http://localhost:3000/?stretch=asinh&strength=150#astro');
 await type('New profile name', 'A'); await click('Save'); await type('New profile name', 'B'); await click('Save');
-await click('Reset all all settings') || await click('Reset all settings');
+const FITS = process.env.FITS;
+await send('DOM.enable'); const { root } = await send('DOM.getDocument');
+const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input[type=file]' });
+await send('DOM.setFileInputFiles', { nodeId, files: [FITS] }); await wait(4000);
+check('FITS loads with link settings kept', (await ev('location.search')).includes('strength=150') && await ev(`!!${btn('Reset all settings')}`));
+check('Auto-skipped note shown', (await text()).includes('Auto was skipped'));
+await click('Reset all settings');
 check('reset all: defaults back, profiles kept, no active', (await ev('location.search')).includes('stretch=mtf') && Object.keys(await store()).length === 2);
 await ev('window.__c=false'); await click('Delete all my profiles');
 check('delete all cancelled keeps profiles', Object.keys(await store()).length === 2);
@@ -67,5 +73,14 @@ check('delete all empties list', Object.keys(await store()).length === 0 && (awa
 await click('Home'); await wait(800);
 check('leaving Astro clears the query', (await ev('location.search')) === '');
 const shot = await send('Page.captureScreenshot'); (await import('fs')).writeFileSync('e2e.png', Buffer.from(shot.data, 'base64'));
+check('no beta badge', !(await text()).includes('BETA') && !(await text()).includes('Beta'));
+await nav('http://localhost:3000/#astro'); await click('Home'); await wait(500);
+await send('Runtime.evaluate', { expression: 'history.back()' }); await wait(1500);
+check('browser back returns to Astro', (await text()).includes('PROFILES'));
+await send('Runtime.evaluate', { expression: 'history.forward()' }); await wait(1500);
+check('browser forward leaves Astro', !(await text()).includes('PROFILES'));
+await nav('http://localhost:3000/#astro');
+check('Copy link in header', await ev(`!!${btn('Copy link')}`));
+check('Copy link not in profiles panel', !(await text()).includes('Copy link to these settings'));
 check('no console errors', errs.length === 0); if (errs.length) console.log(errs);
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); ws.close(); process.exit(fails ? 1 : 0);

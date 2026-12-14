@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Landing from './Landing';
 import Studio from './Studio';
 import LiveCamera from './LiveCamera';
@@ -16,6 +16,12 @@ function getInitialView(): View {
 
 export default function App() {
   const [view, setView] = useState<View>(getInitialView);
+  // Back, forward and typed links change the hash; popstate covers history steps that also change the query.
+  useEffect(() => {
+    const sync = () => setView(getInitialView());
+    addEventListener('hashchange', sync); addEventListener('popstate', sync);
+    return () => { removeEventListener('hashchange', sync); removeEventListener('popstate', sync); };
+  }, []);
 
   const go = (v: View) => {
     window.location.hash = v === 'landing' ? '' : v;

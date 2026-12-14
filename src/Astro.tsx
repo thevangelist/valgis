@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, Fragment } from 'react';
-import { Upload, Download, RotateCcw, Crop, Wand2, Save, X, ZoomIn, ZoomOut, Pencil, Check } from 'lucide-react';
+import { Upload, Download, RotateCcw, Crop, Wand2, Save, X, ZoomIn, ZoomOut, Pencil, Check, Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StudioShell, InfoBar, EmptyState } from '@/components/studio/StudioShell';
@@ -141,6 +141,8 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
   const saveProfile = () => { if (profiles.create(profileName, currentQuery)) setProfileName(''); };
   const renameProfile = () => { if (renaming && profiles.rename(renaming.from, renaming.to)) setRenaming(null); };
   const deleteProfile = (name: string) => { if (window.confirm(`Delete profile "${name}"?`)) profiles.remove(name); };
+  const [copied, setCopied] = useState(false);
+  const copyLink = () => navigator.clipboard.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {});
   const useProfile = (name: string, query: string) => { applySettings(query); profiles.select(name); };
   const client = useWorkerClient();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -172,6 +174,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
     const picked = ids ? advice.filter(a => ids.includes(a.id)) : advice;
     const s = autoSettings({ kind, target, shadowClip, amount, tools }, picked);
     setKind(s.kind); setTarget(s.target); setShadowClip(s.shadowClip); setAmount(s.amount); setTools(s.tools as LinearTool[]);
+    setPinned(false);
     setAutoApplied(a => [...new Set([...a, ...picked.filter(p => p.apply).map(p => p.id)])]);
   };
 
@@ -405,8 +408,9 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
           <Button variant="outline" onClick={() => zoom > 1 ? setZoom(1) : zoomOneToOne()} title={zoom > 1 ? 'Fit to view (0)' : 'One image pixel per screen pixel (1). Double-click does the same at the pointer.'} className="tabular-nums min-w-[3.5rem]">{zoom > 1 ? `${zoom.toFixed(1)}×` : 'Fit'}</Button>
           <Button variant="outline" onClick={() => setZoom(zoom * 1.25)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in (+). Wheel zooms at the pointer, drag pans, pinch on touch."><ZoomIn size={14}/></Button>
         </span>}
-        <Button variant="outline" onClick={reset} aria-label="Reset all settings" title="All settings back to defaults and Auto. Your saved profiles are kept."><RotateCcw size={14}/><span className="hidden lg:inline">Reset all</span></Button>
+        {image && <Button variant="outline" onClick={reset} aria-label="Reset all settings" title="All settings back to defaults and Auto. Your saved profiles are kept."><RotateCcw size={14}/><span className="hidden lg:inline">Reset all</span></Button>}
         {image && <Button variant="outline" onClick={saveFits} title="Save the linear result (after crop, bin, tools, LRGB) as float32 FITS with the header kept."><Save size={14}/><span className="hidden lg:inline">FITS</span></Button>}
+        <Button variant="outline" className="hidden md:inline-flex" onClick={copyLink} title="Copy a link that reopens these settings. The file itself is not included."><Link2 size={14}/><span className="hidden lg:inline">{copied ? 'Copied' : 'Copy link'}</span></Button>
         <Button variant="primary" onClick={download} disabled={!image}><Download size={14}/><span className="hidden sm:inline">Download</span></Button>
       </>}
     />
@@ -434,6 +438,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
 
       {image && advice.length > 0 && (
         <CollapsiblePanel id="astro-advice" title="Recommendations">
+          {pinned && <p className="mb-2 text-[11px] leading-snug text-muted-foreground">Auto was skipped because a profile or link set these settings. Press Auto to apply it.</p>}
           <ul className="space-y-1.5 text-[11px] leading-snug text-muted-foreground">
             {advice.map(a => (
               <li key={a.id} className="flex gap-2">
@@ -487,8 +492,6 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
             </Button>
           )}
           {profiles.error && <p role="alert" className="text-[10px] text-destructive">{profiles.error}</p>}
-          <button className="text-[10px] text-primary underline" onClick={() => navigator.clipboard.writeText(window.location.href)}
-            title="The address bar always holds the current settings">Copy link to these settings</button>
         </div>
       </CollapsiblePanel>
 
