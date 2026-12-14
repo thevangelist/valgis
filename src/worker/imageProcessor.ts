@@ -692,43 +692,57 @@ function applyNoiseReduction(
   const temp = new Uint8ClampedArray(data);
   const radius = Math.max(1, Math.min(3, Math.floor(strength / 33)));
   const mix = strength / 100;
+  const side = 2 * radius + 1;
+  const spatial = new Float64Array(side * side);
+  for (let dy = -radius; dy <= radius; dy++)
+    for (let dx = -radius; dx <= radius; dx++) spatial[(dy + radius) * side + dx + radius] = Math.exp(-(dx*dx+dy*dy) / (2*radius*radius));
+  const put = (idx: number, filtered: number) => { data[idx] = Math.round(temp[idx] + (filtered - temp[idx]) * mix); };
 
+  if (algorithm === 'gaussian') {
+    // Separable: a row pass into a float buffer, then a column pass over it.
+    const k = Array.from({ length: side }, (_, i) => Math.exp(-((i - radius) ** 2) / (2*radius*radius)));
+    const kSum = k.reduce((s, v) => s + v, 0);
+    const rows = new Float32Array(width * height * 3);
+    for (let y = 0; y < height; y++)
+      for (let x = radius; x < width - radius; x++)
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (let d = -radius; d <= radius; d++) sum += temp[(y*width + x + d)*4 + c] * k[d + radius];
+          rows[(y*width + x)*3 + c] = sum / kSum;
+        }
+    for (let y = radius; y < height - radius; y++)
+      for (let x = radius; x < width - radius; x++)
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (let d = -radius; d <= radius; d++) sum += rows[((y + d)*width + x)*3 + c] * k[d + radius];
+          put((y*width + x)*4 + c, sum / kSum);
+        }
+    return;
+  }
+
+  const win = new Uint8Array(side * side);
+  const range = Float64Array.from({ length: 256 }, (_, d) => Math.exp(-(d*d) / 5000));
   for (let y = radius; y < height - radius; y++) {
     for (let x = radius; x < width - radius; x++) {
       const idx = (y * width + x) * 4;
       for (let c = 0; c < 3; c++) {
-        const orig = temp[idx + c];
-        let filtered = orig;
-
         if (algorithm === 'median') {
-          const vals: number[] = [];
+          let n = 0;
           for (let dy = -radius; dy <= radius; dy++)
-            for (let dx = -radius; dx <= radius; dx++)
-              vals.push(temp[((y+dy)*width+(x+dx))*4+c]);
-          vals.sort((a, b) => a - b);
-          filtered = vals[vals.length >> 1];
-        } else if (algorithm === 'gaussian') {
-          let sum = 0, w = 0;
-          for (let dy = -radius; dy <= radius; dy++)
-            for (let dx = -radius; dx <= radius; dx++) {
-              const wt = Math.exp(-(dx*dx+dy*dy) / (2*radius*radius));
-              sum += temp[((y+dy)*width+(x+dx))*4+c] * wt;
-              w += wt;
-            }
-          filtered = sum / w;
+            for (let dx = -radius; dx <= radius; dx++) win[n++] = temp[((y+dy)*width+(x+dx))*4+c];
+          win.sort();
+          put(idx + c, win[side * side >> 1]);
         } else {
-          let sum = 0, w = 0;
+          const orig = temp[idx + c];
+          let sum = 0, w = 0, n = 0;
           for (let dy = -radius; dy <= radius; dy++)
-            for (let dx = -radius; dx <= radius; dx++) {
+            for (let dx = -radius; dx <= radius; dx++, n++) {
               const v = temp[((y+dy)*width+(x+dx))*4+c];
-              const sw = Math.exp(-(dx*dx+dy*dy) / (2*radius*radius));
-              const rw = Math.exp(-((v-orig)**2) / 5000);
-              sum += v * sw * rw; w += sw * rw;
+              const wt = spatial[n] * range[Math.abs(v - orig)];
+              sum += v * wt; w += wt;
             }
-          filtered = sum / w;
+          put(idx + c, sum / w);
         }
-
-        data[idx + c] = Math.round(orig + (filtered - orig) * mix);
       }
     }
   }
@@ -1035,6 +1049,7 @@ if (typeof self !== 'undefined') self.onmessage = (e: MessageEvent) => {
 
 // ─── Test exports (not used in production) ───────────────────────────────────
 export const _test = {
+  applyNoiseReduction,
   rgbToYCbCr, yCbCrToRgb,
   rgbToLab, labToRgb,
   rgbToYuv, yuvToRgb,
