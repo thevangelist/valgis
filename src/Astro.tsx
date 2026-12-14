@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, Fragment } from 'react';
-import { Upload, Download, RotateCcw, Crop, Wand2, Save, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Upload, Download, RotateCcw, Crop, Wand2, Save, X, ZoomIn, ZoomOut, Pencil, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StudioShell, InfoBar, EmptyState } from '@/components/studio/StudioShell';
 import { StudioHeader } from '@/components/studio/StudioHeader';
@@ -127,15 +127,32 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
     window.history.replaceState(null, '', url);
   }, [settings]);
   useEffect(() => () => window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`), []);
+  const [activeProfile, setActiveProfile] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
+  const currentQuery = settingsToParams(settings).toString();
+  const storeProfiles = (next: Record<string, string>) => { setProfiles(next); saveProfiles(next); };
   const saveProfile = () => {
     const name = profileName.trim();
-    if (!name || (!(name in profiles) && Object.keys(profiles).length >= MAX_PROFILES)) return;
-    const next = { ...profiles, [name]: settingsToParams(settings).toString() };
-    setProfiles(next); saveProfiles(next); setProfileName('');
+    if (!name || name in profiles || Object.keys(profiles).length >= MAX_PROFILES) return;
+    storeProfiles({ ...profiles, [name]: currentQuery }); setProfileName(''); setActiveProfile(name);
+  };
+  const updateProfile = (name: string) => storeProfiles({ ...profiles, [name]: currentQuery });
+  const renameProfile = () => {
+    if (!renaming) return;
+    const to = renaming.to.trim();
+    if (to && to !== renaming.from && !(to in profiles)) {
+      // Rebuild to keep the profile in its place in the list.
+      storeProfiles(Object.fromEntries(Object.entries(profiles).map(([k, v]) => [k === renaming.from ? to : k, v])));
+      if (activeProfile === renaming.from) setActiveProfile(to);
+    }
+    setRenaming(null);
   };
   const deleteProfile = (name: string) => {
-    const next = { ...profiles }; delete next[name]; setProfiles(next); saveProfiles(next);
+    if (!window.confirm(`Delete profile "${name}"?`)) return;
+    const next = { ...profiles }; delete next[name]; storeProfiles(next);
+    if (activeProfile === name) setActiveProfile(null);
   };
+  const useProfile = (name: string, query: string) => { applySettings(query); setActiveProfile(name); };
   const client = useWorkerClient();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -443,22 +460,39 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
 
       <CollapsiblePanel id="astro-profiles" title="Profiles">
         <div className="space-y-2">
-          <ChipGroup<string> chips={[...Object.keys(BUILTIN_PROFILES), ...Object.keys(profiles)].map(k => ({ key: k, label: k, title: 'Apply this profile' }))}
-            value={'' as string} onChange={k => applySettings(profiles[k] ?? BUILTIN_PROFILES[k])} className="flex flex-wrap gap-1"/>
-          {Object.keys(profiles).length > 0 && (
-            <div className="flex flex-wrap gap-1 text-[10px] text-muted-foreground">
-              {Object.keys(profiles).map(k => (
-                <button key={k} className="hover:text-foreground" aria-label={`Delete profile ${k}`} title={`Delete ${k}`} onClick={() => deleteProfile(k)}>
-                  <X size={10} className="inline"/> {k}
-                </button>
-              ))}
-            </div>
-          )}
+          <SectionRule>Starting points</SectionRule>
+          <ChipGroup<string> chips={Object.keys(BUILTIN_PROFILES).map(k => ({ key: k, label: k, title: 'Apply this starting point' }))}
+            value={activeProfile ?? ''} onChange={k => useProfile(k, BUILTIN_PROFILES[k])} className="flex flex-wrap gap-1"/>
+          <SectionRule>{`My profiles · ${Object.keys(profiles).length}/${MAX_PROFILES}`}</SectionRule>
+          {Object.keys(profiles).length === 0 && <p className="text-[10px] text-muted-foreground">None yet. Saved in this browser only.</p>}
+          <ul className="space-y-1">
+            {Object.entries(profiles).map(([k, q]) => {
+              const active = activeProfile === k, changed = active && q !== currentQuery;
+              return (
+                <li key={k} className={`flex items-center gap-1 rounded px-1.5 py-1 text-[11px] ${active ? 'bg-muted' : ''}`}>
+                  {renaming?.from === k ? (
+                    <input autoFocus value={renaming.to} onChange={e => setRenaming({ from: k, to: e.target.value })}
+                      onKeyDown={e => { if (e.key === 'Enter') renameProfile(); if (e.key === 'Escape') setRenaming(null); }} onBlur={renameProfile}
+                      className="h-6 min-w-0 flex-1 rounded border border-border bg-transparent px-1.5" aria-label={`New name for ${k}`}/>
+                  ) : (
+                    <button className="min-w-0 flex-1 truncate text-left hover:text-foreground" title="Apply" onClick={() => useProfile(k, q)}>
+                      {k}{changed && <span className="text-muted-foreground"> · changed</span>}
+                    </button>
+                  )}
+                  {changed && <button className="text-primary underline" title="Overwrite with the current settings" onClick={() => updateProfile(k)}>Update</button>}
+                  <button className="text-muted-foreground hover:text-foreground" aria-label={`Rename ${k}`} title="Rename" onClick={() => setRenaming({ from: k, to: k })}><Pencil size={11}/></button>
+                  <button className="text-muted-foreground hover:text-destructive" aria-label={`Delete ${k}`} title="Delete" onClick={() => deleteProfile(k)}><X size={12}/></button>
+                </li>
+              );
+            })}
+          </ul>
           <div className="flex gap-1">
             <input value={profileName} onChange={e => setProfileName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveProfile(); }}
-              placeholder={Object.keys(profiles).length >= MAX_PROFILES ? `Limit ${MAX_PROFILES}: delete one first` : 'Save current as…'}
-              className="h-7 min-w-0 flex-1 rounded border border-border bg-transparent px-2 text-[11px]" aria-label="Profile name"/>
-            <Button variant="outline" size="sm" onClick={saveProfile} disabled={!profileName.trim()}>Save</Button>
+              disabled={Object.keys(profiles).length >= MAX_PROFILES}
+              placeholder={Object.keys(profiles).length >= MAX_PROFILES ? `Limit ${MAX_PROFILES}: delete one first` : 'New profile name'}
+              className="h-7 min-w-0 flex-1 rounded border border-border bg-transparent px-2 text-[11px]" aria-label="New profile name"/>
+            <Button variant="outline" size="sm" onClick={saveProfile} disabled={!profileName.trim() || profileName.trim() in profiles}
+              title={profileName.trim() in profiles ? 'Name in use' : 'Save the current settings as a new profile'}><Check size={12}/>Save</Button>
           </div>
           <button className="text-[10px] text-primary underline" onClick={() => navigator.clipboard.writeText(window.location.href)}
             title="The address bar always holds the current settings">Copy link to these settings</button>
