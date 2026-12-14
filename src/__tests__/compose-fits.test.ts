@@ -24,6 +24,10 @@ describe('compose', () => {
     expect((r + g + b) / 3).toBeCloseTo(30); expect(b / r).toBeCloseTo(2);
     expect(c.header?.EXPTIME).toBe('20');
   });
+  it('warns when any frame in the set is cut off, not only the first', () => {
+    const c = compose([frame('R', [1, 1, 1, 1]), frame('B', [1, 1, 1, NaN], { TRUNCATD: '75% of pixels present' })]);
+    expect(c.header?.TRUNCATD).toBe('B: 75% of pixels present');
+  });
   it('refuses mismatched sizes and colour without R and B', () => {
     expect(() => compose([frame('R', [1, 1, 1, 1]), { ...frame('B', [1, 1, 1, 1]), width: 3 }])).toThrow(/size/);
     expect(() => compose([frame('R', [1, 1, 1, 1]), frame('G', [1, 1, 1, 1])])).toThrow(/R and B/);

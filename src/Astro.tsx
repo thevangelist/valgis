@@ -10,9 +10,9 @@ import { useAdjustments, adjustmentsToOptions } from './hooks/useAdjustments';
 import { TonePanel, EnhancementPanel, DetailPanel } from '@/components/panels/AdjustmentPanels';
 import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { ChipGroup } from '@/components/ChipGroup';
-import { parseFits } from './lib/fits';
+import { readFits } from './lib/fits';
 import { decodeTiffPlanes } from './lib/tiff';
-import { decodeToImage, isSupportedImage, IMAGE_ACCEPT } from './lib/decode';
+import { decodeToImage, decodeRawLinear, isSupportedImage, IMAGE_ACCEPT, RAW_EXT } from './lib/decode';
 import { UploadDrop } from '@/components/UploadDrop';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
 import { channelStats, autoStf, applyStretch, NEUTRAL_LEVELS } from './lib/stretch';
@@ -44,15 +44,19 @@ const KINDS: { key: StretchKind; label: string; desc: string }[] = [
   { key: 'log',    label: 'Log',    desc: 'Stronger lift for very faint targets.' },
 ];
 
-const FITS_EXT = /\.(fits?|fts)$/i;
-const ASTRO_ACCEPT = `.fits,.fit,.fts,${IMAGE_ACCEPT}`;
+const FITS_EXT = /\.(fits?|fts|fz)$/i;
+const ASTRO_ACCEPT = `.fits,.fit,.fts,.fz,${IMAGE_ACCEPT}`;
 const isAstroFile = (f: File) => FITS_EXT.test(f.name) || isSupportedImage(f);
 
 async function decodeFile(file: File, onStatus: (m: string) => void): Promise<FloatImage> {
   if (FITS_EXT.test(file.name)) {
     onStatus('Reading FITS…');
-    const f = parseFits(await file.arrayBuffer());
+    const f = await readFits(await file.arrayBuffer());
     return { ...f, name: file.name };
+  }
+  if (RAW_EXT.test(file.name)) {
+    onStatus('Decoding RAW at 16 bits…');
+    return { ...await decodeRawLinear(file), name: file.name };
   }
   if (/\.tiff?$/i.test(file.name)) {
     onStatus('Reading TIFF…');
@@ -371,7 +375,7 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
 
   const sidebar = (
     <>
-      <UploadDrop accept={ASTRO_ACCEPT} isSupported={isAstroFile} onFile={load} label="Open FITS (.fits .fit .fts), TIFF or photo"/>
+      <UploadDrop accept={ASTRO_ACCEPT} isSupported={isAstroFile} onFile={load} multiple label="Open FITS (.fits .fit .fts .fz), TIFF, RAW or photo"/>
 
       {frames.length > 0 && (
         <CollapsiblePanel id="astro-channels" title="Channels" headerExtra={composeError ? <span className="text-[10px] text-destructive">{composeError}</span> : undefined}>

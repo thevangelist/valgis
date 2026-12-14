@@ -25,6 +25,31 @@ async function rgbaToPngFile(rgba: Uint8ClampedArray | Uint8Array, w: number, h:
   return new File([blob], name, { type: 'image/png' });
 }
 
+interface RawImage { width: number; height: number; data: Uint8Array | Uint16Array; }
+
+async function decodeRaw(file: File, settings: Record<string, unknown>): Promise<RawImage> {
+  const libraw = new LibRaw();
+  await libraw.open(new Uint8Array(await file.arrayBuffer()), { useCameraWb: true, outputColor: 1, userQual: 3, ...settings });
+  const img = await libraw.imageData() as RawImage | undefined;
+  if (!img?.data) throw new Error('LibRaw could not decode this file');
+  return img;
+}
+
+export function rgbPlanes({ width, height, data }: RawImage): Float32Array[] {
+  const n = width * height;
+  return [0, 1, 2].map(c => {
+    const p = new Float32Array(n);
+    for (let i = 0; i < n; i++) p[i] = data[i * 3 + c];
+    return p;
+  });
+}
+
+// Linear 16-bit RGB with camera white balance and no gamma or auto brightness, for Astro.
+export async function decodeRawLinear(file: File): Promise<{ width: number; height: number; channels: Float32Array[] }> {
+  const img = await decodeRaw(file, { outputBps: 16, gamm: [1, 1], noAutoBright: true });
+  return { width: img.width, height: img.height, channels: rgbPlanes(img) };
+}
+
 export async function decodeToImage(file: File, onStatus: (msg: string) => void = () => {}): Promise<HTMLImageElement> {
   let f = file;
   onStatus('Loading image...');
@@ -41,11 +66,7 @@ export async function decodeToImage(file: File, onStatus: (msg: string) => void 
     f = await rgbaToPngFile(UTIF.toRGBA8(ifds[0]), ifds[0].width, ifds[0].height, file.name.replace(/\.tiff?$/i, '.png'));
   } else if (RAW_EXT.test(file.name)) {
     onStatus('Decoding RAW file…');
-    const libraw = new LibRaw();
-    await libraw.open(new Uint8Array(await file.arrayBuffer()), { useCameraWb: true, outputColor: 1, outputBps: 8, userQual: 3 });
-    const meta = await libraw.metadata();
-    const rgb  = await libraw.imageData() as Uint8Array;
-    const W = meta.width as number, H = meta.height as number;
+    const { width: W, height: H, data: rgb } = await decodeRaw(file, { outputBps: 8 });
     const rgba = new Uint8ClampedArray(W * H * 4);
     for (let i = 0; i < W * H; i++) {
       rgba[i*4] = rgb[i*3]; rgba[i*4+1] = rgb[i*3+1]; rgba[i*4+2] = rgb[i*3+2]; rgba[i*4+3] = 255;

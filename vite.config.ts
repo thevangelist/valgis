@@ -30,6 +30,8 @@ export default defineConfig({
     alias: { '@': path.resolve(__dirname, './src') },
   },
   base: '/valgis/',
+  // Pre-bundling moves libraw-wasm away from its worker file, which then 404s in dev.
+  optimizeDeps: { exclude: ['libraw-wasm'] },
   build: {
     outDir: 'dist',
     assetsDir: 'assets',

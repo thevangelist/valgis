@@ -15,7 +15,16 @@ export function roleFromHeader(h?: Record<string, string>): Role {
   return 'mono';
 }
 
-export function compose(frames: Frame[]): { width: number; height: number; channels: Float32Array[]; header?: Record<string, string> } {
+type Composite = { width: number; height: number; channels: Float32Array[]; header?: Record<string, string> };
+
+// A cut-off frame blanks its missing rows in the whole composite, so its warning travels with the result.
+export function compose(frames: Frame[]): Composite {
+  const out = combine(frames);
+  const cut = frames.find(f => f.header?.TRUNCATD);
+  return cut && frames.length > 1 ? { ...out, header: { ...out.header, TRUNCATD: `${cut.name}: ${cut.header!.TRUNCATD}` } } : out;
+}
+
+function combine(frames: Frame[]): Composite {
   if (frames.length === 0) throw new Error('no frames');
   const { width, height } = frames[0];
   if (frames.some(f => f.width !== width || f.height !== height)) throw new Error('frames differ in size; crop or bin them to match first');
