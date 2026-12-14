@@ -462,10 +462,10 @@ export default function Astro({ onBack, onMode }: { onBack: () => void; onMode: 
                       className="flex-1" aria-label={`New name for ${k}`}/>
                   ) : (
                     <Button variant="ghost" size="sm" active={active} className="min-w-0 flex-1 justify-start" title="Apply" onClick={() => useProfile(k, q)}>
-                      <span className="truncate">{k}</span>{changed && <span className="text-muted-foreground">· changed</span>}
+                      <span className="truncate">{k}</span>
                     </Button>
                   )}
-                  {changed && <Button variant="outline" size="sm" title="Overwrite with the current settings" onClick={() => profiles.update(k, currentQuery)}>Update</Button>}
+                  {changed && <Button variant="outline" size="sm" title={`Settings changed since ${k} was applied. Overwrite ${k} with them.`} onClick={() => profiles.update(k, currentQuery)}>Update</Button>}
                   <Button variant="ghost" size="icon-sm" aria-label={`Rename ${k}`} title="Rename" onClick={() => setRenaming({ from: k, to: k })}><Pencil size={12}/></Button>
                   <Button variant="ghost" size="icon-sm" className="hover:text-destructive" aria-label={`Delete ${k}`} title="Delete" onClick={() => deleteProfile(k)}><X size={12}/></Button>
                 </li>
